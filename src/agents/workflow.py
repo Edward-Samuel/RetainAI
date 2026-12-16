@@ -17,6 +17,7 @@ MODEL = json.loads(Path("data/model.json").read_text())
 
 
 class State(TypedDict, total=False):
+    local_only: bool
     limits: dict
     customer: dict
     message: str
@@ -54,7 +55,7 @@ def decide(s):
     c, r, n = s["customer"], s["risk"], s["nlp"]
     intent = n["intent"]
     start = time.perf_counter()
-    evidence = retrieve(s["message"], intent)
+    evidence = retrieve(s["message"], intent, local_only=s.get("local_only", False))
     retrieval_ms = round((time.perf_counter() - start) * 1000, 3)
     topics = {e["topic"] for e in evidence}
     reason = ""
@@ -143,7 +144,7 @@ def decide(s):
 def draft(s):
     start = time.perf_counter()
     result = dict(s["result"])
-    info = generate(result)
+    info = generate(result, local_only=s.get("local_only", False))
     return dict(
         result=result,
         generation=info,
@@ -166,7 +167,7 @@ builder.add_edge("draft", END)
 graph = builder.compile()
 
 
-def analyze(customer, message, verified, limits=None):
+def analyze(customer, message, verified, limits=None, *, local_only=False):
     start = time.perf_counter()
     try:
         state = graph.invoke(
@@ -175,6 +176,7 @@ def analyze(customer, message, verified, limits=None):
                 message=message,
                 verified=verified,
                 limits=limits or {},
+                local_only=local_only,
             ),
             {"recursion_limit": 8},
         )

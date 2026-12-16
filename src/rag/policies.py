@@ -68,7 +68,7 @@ def index(url):
     return client
 
 
-def retrieve(message, intent):
+def retrieve(message, intent, *, local_only=False):
     terms = set(words(message))
     if not terms.intersection(VOCAB):
         return []
@@ -76,7 +76,7 @@ def retrieve(message, intent):
         terms.add("discount")
     with LOCK:
         hits = (
-            index(os.getenv("QDRANT_URL"))
+            index(None if local_only else os.getenv("QDRANT_URL"))
             .query_points(
                 COLLECTION,
                 query=vector(terms),

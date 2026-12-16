@@ -67,7 +67,7 @@ async function api(path, data, id) {
   const res = await fetch("/" + path, {
     method: data ? "POST" : "GET",
     headers: {
-      Authorization: "Bearer " + key,
+      ...(key ? { Authorization: "Bearer " + key } : {}),
       "Content-Type": "application/json",
       ...(id ? { "Idempotency-Key": id } : {}),
     },
@@ -97,16 +97,63 @@ function popup(title, html, onSubmit) {
     }
   };
 }
+let guest;
+
+function welcome() {
+  main.innerHTML = `<section class="welcome panel">
+    <div class="label">Interactive demo</div>
+    <h1>Welcome to RetainAI</h1>
+    <p>Explore a cancellation request, see what drives churn risk and compare recommended responses.</p>
+    <div class="row">${btn("Explore live demo", "explore(this)", "primary")}${btn("Sign in", "login()")}</div>
+    <small>No account needed for the demo. Use synthetic messages only. Your cases reset when you refresh or exit.</small>
+  </section>`;
+}
+
+async function explore(button) {
+  button.disabled = true;
+  try {
+    const samples = await api("guest");
+    guest = samples;
+    role = "guest";
+    people = guest.customers;
+    items = guest.cases;
+    for (const item of items) item.status = item.decision?.approval_status || "Open";
+    await render();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function guestMetrics() {
+  const count = (values) => {
+    const counts = {};
+    for (const v of values) counts[v] = (counts[v] || 0) + 1;
+    return counts;
+  };
+  const times = items.filter(i => i.trace).map(i => i.trace.latency_ms).sort((a,b) => a-b);
+  return {
+    status: count(items.map(i => i.status)),
+    risk: count(items.map(i => i.decision?.risk?.band).filter(Boolean)),
+    outcomes: {},
+    operations: {p95_ms: times[Math.ceil(times.length * .95) - 1], trace_failures: 0, tokens: 0, usd: 0},
+  };
+}
+
 function login() {
   key = "";
-  main.innerHTML = btn("Sign in", "login()");
+  welcome();
   $("#account").innerHTML = "";
   popup(
     "Sign in",
     `<label>Access key<input name="key" type="password" required></label><button class="primary gap">Sign in</button>`,
     async (f) => {
       key = f.get("key");
-      role = (await api("session")).role;
+      try {
+        role = (await api("session")).role;
+      } catch (error) {
+        key = "";
+        throw error;
+      }
       selected = null;
     },
   );
@@ -121,21 +168,23 @@ function navigate(t) {
   render();
 }
 async function render() {
-  if (!key) return;
+  if (!key && !guest) return;
   $("nav").innerHTML = Object.keys(icons)
     .slice(0, 3)
     .map((t) => btn(icon(t) + t, `navigate('${t}')`, tab === t ? "active" : ""))
     .join("");
   $("#account").innerHTML = demo
     ? `<small class="hideSmall">Demo role</small><select aria-label="Demo role" onchange="changeRole(this.value)">${["agent", "supervisor", "admin"].map((r) => `<option value="${r}" ${r === role ? "selected" : ""}>${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}</select>`
-    : esc(role) + btn("Sign out", "login()", "link");
-  [items, people] = await Promise.all([api("cases"), api("customers")]);
+    : guest
+      ? tag("Guest", "green") + btn("Exit demo", "location.reload()", "link")
+      : esc(role) + btn("Sign out", "location.reload()", "link");
+  if (!guest) [items, people] = await Promise.all([api("cases"), api("customers")]);
   const title = {
     Cases: "Case workspace",
     Customers: "Customers",
     Analytics: "Analytics",
   }[tab];
-  main.innerHTML = `<div class="row title"><h1>${title}</h1>${tag("Synthetic data")}<div class="spacer"></div>${role !== "agent" ? btn(icon("shield") + "Offer policy", "limits()") : ""}${tab === "Customers" && role === "admin" ? btn("Import CSV", "upload()") : ""}${btn(icon("add") + "New case", "newCase()", "primary")}</div><div id="content"></div>`;
+  main.innerHTML = `<div class="row title"><h1>${title}</h1>${tag("Synthetic data")}<div class="spacer"></div>${!guest && role !== "agent" ? btn(icon("shield") + "Offer policy", "limits()") : ""}${tab === "Customers" && role === "admin" ? btn("Import CSV", "upload()") : ""}${btn(icon("add") + "New case", "newCase()", "primary")}</div><div id="content"></div>`;
   if (tab === "Analytics") return analytics();
   if (tab === "Customers") {
     $("#content").innerHTML =
@@ -183,7 +232,11 @@ function list() {
 async function detail(id) {
   selected = id;
   list();
-  const i = await api("cases/" + id);
+  const i = guest ? items.find(item => item.id === id) : await api("cases/" + id);
+  if (guest) {
+    i.history = items.filter(other => other.id < i.id && other.customer.customer_id === i.customer.customer_id);
+    i.audit = [];
+  }
   if (id !== selected || tab !== "Cases") return;
   current = i;
   const c = i.customer,
@@ -209,12 +262,21 @@ function decision(i, d) {
  <p class="muted">${d.reason || (d.restricted ? "Eligible for one month based on churn risk, tenure and monthly spend." : "Selected from eligible actions using " + esc(d.versions.policy) + ".")}</p>
  <details class="gap"><summary>Action ranking</summary>${d.eligible_actions.map((a) => kv(a.name, a.score)).join("")}<small>${d.versions.policy} · Higher scores rank first</small></details>
  </section>
- <section class="panel pad"><h3 class="row">${icon("chat")}Response draft<div class="spacer"></div>${pending ? btn("Revise", "revise()", "link") : ""}</h3><p class="draft">${esc(d.draft)}</p>${d.citations ? '<p class="sub gap">' + d.citations.map(esc).join(" · ") + "</p>" : ""}
- ${pending ? (d.restricted && role !== "supervisor" ? `<div class="row gap">${tag("Supervisor approval required", "amber")}</div>` : `<div class="actions">${btn(icon("check") + "Approve", "act('approve',true)", "primary")}${btn("Reject & escalate", "act('approve',false)")}</div>`) : `<div class="actions">${i.feedback ? tag(i.feedback.rating + " · " + i.feedback.outcome, "green") : ""}${!i.feedback || i.feedback.outcome === "Unknown" ? btn(i.feedback ? "Update outcome" : "Record feedback", "feedback()", "primary") : ""}</div>`}
- <p class="sub gap">Review only. No message or account change will be sent.</p></section>
+ <section class="panel pad"><h3 class="row">${icon("chat")}Response draft<div class="spacer"></div>${pending && !guest ? btn("Revise", "revise()", "link") : ""}</h3><p class="draft">${esc(d.draft)}</p>${d.citations ? '<p class="sub gap">' + d.citations.map(esc).join(" · ") + "</p>" : ""}
+ ${guest ? "" : pending ? (d.restricted && role !== "supervisor" ? `<div class="row gap">${tag("Supervisor approval required", "amber")}</div>` : `<div class="actions">${btn(icon("check") + "Approve", "act('approve',true)", "primary")}${btn("Reject & escalate", "act('approve',false)")}</div>`) : `<div class="actions">${i.feedback ? tag(i.feedback.rating + " · " + i.feedback.outcome, "green") : ""}${!i.feedback || i.feedback.outcome === "Unknown" ? btn(i.feedback ? "Update outcome" : "Record feedback", "feedback()", "primary") : ""}</div>`}
+ <p class="sub gap">${guest ? "Guest simulation. Approvals and feedback are disabled." : "Review only. No message or account change will be sent."}</p></section>
  ${panel(icon("book") + "Policy evidence " + tag(d.evidence.length), d.evidence.map((e) => `<details class="gap"><summary>${esc(e.source)} ${tag(e.version)}</summary><p>${esc(e.text)}</p></details>`).join("") || '<p class="gap">No matching policy. Manual review required.</p>')}`;
 }
 async function act(action, approve) {
+  if (guest) {
+    if (action !== "analyze") return;
+    const item = current;
+    const result = await api("guest/analyze", {
+      customer_id: item.customer.customer_id, message: item.message, verified: item.verified,
+    });
+    Object.assign(item, result, {status: result.decision.approval_status});
+    return render();
+  }
   const { id, decision } = current;
   await api("cases/" + id + "/" + action, {
     decision_id: decision?.decision_id,
@@ -240,7 +302,15 @@ function newCase(id) {
     "New case",
     `<label>Customer<select name="customer_id" required>${people.map((c) => `<option ${id === c.customer_id ? "selected" : ""}>${c.customer_id}</option>`).join("")}</select></label><label>Customer message<textarea name="message" rows="5" required maxlength="2500" placeholder="Enter a synthetic support request"></textarea></label><label><input type="checkbox" name="verified"> Customer identity verified</label><button class="primary gap">Create case</button>`,
     async (f) => {
-      selected = (
+      if (guest) {
+        const message = f.get("message").trim();
+        if (!message) throw Error("Enter a synthetic message");
+        selected = items[0].id + 1;
+        items.unshift({
+          id: selected, message, verified: f.has("verified"), status: "Open",
+          customer: people.find(c => c.customer_id === f.get("customer_id")),
+        });
+      } else selected = (
         await api(
           "cases",
           { ...Object.fromEntries(f), verified: f.has("verified") },
@@ -269,14 +339,14 @@ TEL-1301,12,129,monthly,4</pre><input type="file" name="csv" required accept=".c
 }
 async function trace() {
   const i = current,
-    t = await api("traces/" + i.decision.trace_id);
+    t = guest ? i.trace : await api("traces/" + i.decision.trace_id);
   popup(
     "Analysis trace",
     `<pre>${esc(JSON.stringify(t, null, 2))}</pre>${t.url && /^https?:/.test(t.url) ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">Open Langfuse</a>` : ""}<h3>Audit history</h3>${i.audit.map((a) => kv(a.event + " · " + a.actor, a.at + " UTC")).join("")}`,
   );
 }
 async function analytics() {
-  const [m, r] = await Promise.all([api("metrics"), api("models")]);
+  const [m, r] = guest ? [guestMetrics(), guest.models] : await Promise.all([api("metrics"), api("models")]);
   if (tab !== "Analytics") return;
   const bars = (o) =>
     Object.entries(o)
@@ -292,7 +362,7 @@ async function analytics() {
 api("config").then((c) => {
   demo = c.demo;
   if (demo) changeRole(role);
-  else login();
+  else welcome();
 });
 async function revise() {
   const { id, decision } = current;

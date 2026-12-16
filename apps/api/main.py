@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 from collections import Counter
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -91,6 +92,15 @@ def audit(db, cid, role, event, data):
     )
 
 
+SAMPLE_MESSAGES = [
+    "My bill went up again this month. I’m frustrated and thinking about switching providers. Can I cancel my plan?",
+    "Can you explain the new fees on my invoice?",
+    "My internet keeps dropping and the connection is slow.",
+    "Is there a cheaper monthly plan available?",
+    "I need a refund for my last payment.",
+]
+
+
 def initialize():
     if DB.startswith(("postgresql://", "postgres://")):
         postgres.setup(DB)
@@ -115,15 +125,8 @@ def initialize():
         )
         if not db.execute("SELECT 1 FROM customers").fetchone():
             ingest(db, Path("data/customers.csv").read_text(), "agent")
-            messages = [
-                "My bill went up again this month. I’m frustrated and thinking about switching providers. Can I cancel my plan?",
-                "Can you explain the new fees on my invoice?",
-                "My internet keeps dropping and the connection is slow.",
-                "Is there a cheaper monthly plan available?",
-                "I need a refund for my last payment.",
-            ]
             for i, (row, msg) in enumerate(
-                zip(db.execute("SELECT * FROM customers ORDER BY id"), messages)
+                zip(db.execute("SELECT * FROM customers ORDER BY id"), SAMPLE_MESSAGES)
             ):
                 cid = 1048 - i
                 db.execute(
@@ -444,6 +447,10 @@ def trace(tid: str, role=Depends(auth)):
 
 @app.get("/models")
 def models(role=Depends(auth)):
+    return model_reports()
+
+
+def model_reports():
     result = json.loads(Path("evals/report.json").read_text())
     for name in ["ibm", "dqn", "benchmark", "xgb"]:
         path = Path("evals") / (name + ".json")
@@ -480,6 +487,45 @@ def metrics(role=Depends(auth)):
         ),
         outcomes=Counter(i["feedback"]["outcome"] for i in items if i["feedback"]),
     )
+
+
+# Guest routes never open the workspace store or use its integrations.
+SAMPLES = {
+    c.customer_id: c.model_dump()
+    for c in map(
+        Customer.model_validate,
+        csv.DictReader(Path("data/customers.csv").read_text().splitlines()),
+    )
+}
+
+
+@app.post("/guest/analyze")
+def simulate(body: Ticket):
+    customer = SAMPLES.get(body.customer_id)
+    if not customer or not body.message.strip():
+        raise HTTPException(422, "Choose a sample customer and enter a message")
+    decision, trace = analyze(customer, body.message, body.verified, local_only=True)
+    return dict(decision=decision, trace=trace)
+
+
+@app.get("/guest")
+@lru_cache(maxsize=1)
+def guest_samples():
+    cases = []
+    for i, (customer, message) in enumerate(zip(SAMPLES.values(), SAMPLE_MESSAGES)):
+        item = dict(id=1048 - i, customer=customer, message=message, verified=True)
+        if i == 0:
+            item.update(
+                simulate(
+                    Ticket(
+                        customer_id=customer["customer_id"],
+                        message=message,
+                        verified=True,
+                    )
+                )
+            )
+        cases.append(item)
+    return dict(customers=list(SAMPLES.values()), cases=cases, models=model_reports())
 
 
 @app.get("/session")

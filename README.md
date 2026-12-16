@@ -14,6 +14,12 @@ python3.12 -m venv .venv
 
 Open [the workspace](http://127.0.0.1:8000) or [API docs](http://127.0.0.1:8000/docs). Docker users can run `docker compose up --build` instead. SQLite persists in `retain.db` or the Compose state volume. Set `RETAIN_DB` to a fresh file to start a separate demo.
 
+### Guest demo
+
+With all three role keys configured, visitors can choose **Explore live demo** or **Sign in**. The guest workspace starts with five fictional cases. Create a case, mark identity verified and analyze a synthetic cancellation message to see the risk factors and response draft. Refreshing or exiting resets the tab.
+
+The public `GET /guest` response includes the bundled sample customers and offline evaluation reports. Keep those files free of private data. `POST /guest/analyze` processes a message using embedded retrieval and local templates. It never saves the case, calls the configured LLM or exports a trace. Shared workspace routes still require a role key. The no-key local role switcher is for loopback use only.
+
 ### Review a case
 
 1. Start as Agent. Case #1048 has a pending discount. Expand the ranking and evidence, inspect risk factors, then open the trace.

@@ -471,3 +471,32 @@ th {
     padding: 8px;
   }
 }
+
+.welcome {
+  width: min(100%, 580px);
+  margin: 12vh auto 0;
+  padding: clamp(24px, 6vw, 52px);
+  border-top: 4px solid var(--teal);
+}
+.welcome .label {
+  color: var(--teal);
+}
+.welcome h1 {
+  font-size: clamp(26px, 5vw, 40px);
+  letter-spacing: -0.04em;
+  margin: 8px 0;
+  line-height: 1.15;
+}
+.welcome p {
+  font-size: 17px;
+  color: var(--muted);
+}
+.welcome .row {
+  margin: 26px 0 18px;
+}
+.welcome small {
+  display: block;
+}
+nav:empty {
+  display: none;
+}

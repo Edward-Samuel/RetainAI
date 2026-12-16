@@ -127,7 +127,7 @@ def test_fallback(monkeypatch):
 
     monkeypatch.delitem(workflow.MODEL, "bandit")
     assert analyze()["versions"]["policy"] == "rules-v1"
-    monkeypatch.setattr(workflow, "retrieve", lambda *args: [])
+    monkeypatch.setattr(workflow, "retrieve", lambda *args, **kwargs: [])
     assert analyze()["recommendation"] == "Escalate"
     monkeypatch.setattr(workflow, "risk", lambda *args: dict(probability=float("nan")))
     assert analyze()["risk"] is None
@@ -180,3 +180,59 @@ def test_rejection(tmp_path, monkeypatch):
     )
     assert result["status"] == "Escalated"
     assert "10%" not in result["decision"]["draft"]
+
+
+@pytest.mark.anyio
+async def test_guest_isolation(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Guest accessed shared state or external integration")
+
+    monkeypatch.setattr(main, "database", forbidden)
+    monkeypatch.setattr(main, "export", forbidden)
+    monkeypatch.setattr(httpx, "post", forbidden)
+    monkeypatch.setenv("LLM_BASE_URL", "https://unused.invalid")
+    monkeypatch.setenv("LLM_MODEL", "unused")
+    monkeypatch.setenv("QDRANT_URL", "https://unused.invalid")
+    main.guest_samples.cache_clear()
+
+    async def tick():
+        while True:
+            await asyncio.sleep(0.002)
+
+    timer = asyncio.create_task(tick())
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=main.app), base_url="http://local"
+        ) as client:
+            samples = (await client.get("/guest")).json()
+            assert len(samples["customers"]) == 5
+            assert samples["cases"][0]["decision"]["risk"]
+            ticket = dict(
+                customer_id="TEL-1042",
+                message="I want to cancel my plan",
+                verified=True,
+            )
+            result = (await client.post("/guest/analyze", json=ticket)).json()
+            assert result["decision"]["evidence"]
+            assert result["trace"]["tokens"] == 0
+            assert (await client.get("/guest")).json() == samples
+            for update in [
+                dict(customer_id="TEL-9999"),
+                dict(message=" "),
+                dict(message="x" * 2501),
+            ]:
+                assert (
+                    await client.post("/guest/analyze", json=ticket | update)
+                ).status_code == 422
+            for path in ["/customers", "/cases", "/metrics", "/policy", "/session"]:
+                assert (await client.get(path)).status_code == 401
+            for path in [
+                "/cases",
+                "/cases/1048/approve",
+                "/customers/import",
+                "/policy",
+            ]:
+                assert (await client.post(path, json={})).status_code == 401
+    finally:
+        timer.cancel()
+        main.guest_samples.cache_clear()
