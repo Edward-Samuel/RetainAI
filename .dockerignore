@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!apps/
+!src/
+!data/
+!evals/
+evals/*.gz
+**/__pycache__

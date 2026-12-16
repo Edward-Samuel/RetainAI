@@ -1,0 +1,39 @@
+services:
+  retain:
+    environment:
+      RETAIN_DATABASE_URL: postgresql://retain:${POSTGRES_PASSWORD:?Set a URL-safe POSTGRES_PASSWORD}@postgres:5432/retain
+      QDRANT_URL: http://qdrant:6333
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: retain
+      POSTGRES_USER: retain
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U retain -d retain"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes: ["database:/var/lib/postgresql/data"]
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    volumes: ["policies:/qdrant/storage"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.22.0
+    command: ["mlflow","server","--host","0.0.0.0","--backend-store-uri","sqlite:////state/tracking.db","--artifacts-destination","/state/artifacts","--serve-artifacts"]
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: ["registry:/state"]
+volumes:
+  database:
+  registry:
+  policies:

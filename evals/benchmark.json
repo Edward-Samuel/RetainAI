@@ -1,0 +1,12 @@
+{
+  "cpu": "13th Gen Intel(R) Core(TM) i5-1335U",
+  "batch_size": 1,
+  "model": "9cbf58f21629",
+  "requests": 100,
+  "holdout_intent_macro_f1": 0.8565058479532164,
+  "sentiment_macro_f1": 0.8703703703703703,
+  "first_50_graph_p95_ms": 9.239999999999997,
+  "first_50_risk_p95_ms": 0.21920390017839955,
+  "source_recall": 0.9333333333333333,
+  "unknown_abstention": 1.0
+}

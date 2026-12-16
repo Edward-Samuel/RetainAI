@@ -1,0 +1,7 @@
+mlflow==2.22.0
+scikit-learn==1.6.1
+xgboost-cpu==3.0.2
+optuna==4.3.0
+pandas==2.2.3
+numpy==2.2.6
+gymnasium==1.1.1

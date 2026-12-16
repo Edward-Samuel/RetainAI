@@ -1,0 +1,8 @@
+{
+ "Billing":["Why did my bill change?", "Please explain this charge", "Invoice issue", "Why was I charged twice?", "Check my payment", "There is an extra fee", "My price increased", "What's this billing error?", "The charges look wrong", "Can you explain these fees?"],
+ "Cancellation":["Can I cancel?", "I want to leave", "Please terminate the subscription", "How does cancellation work?", "I'm switching providers", "I need to close my account", "Disconnect my line", "I want to unsubscribe", "Can I quit this service?", "My bill is high and I may cancel"],
+ "Retention":["Is a discount available?", "I need a cheaper option", "Can I save?", "Any offer for me?", "Help me reduce costs", "Is there a different plan?", "Can I switch tiers?", "Show me savings", "I need a lower rate", "Can I get a cheaper plan?"],
+ "Service":["My internet is out", "The network is slow", "Connection issue", "Is there an outage?", "I'm offline", "Broadband is broken", "My wifi fails", "The network keeps dropping", "Is the service down?", "Very slow today"],
+ "Refund":["Please refund my payment", "Can you reimburse me?", "I need my money back", "Where is my reimbursement?", "Refund this fee"],
+ "Unknown":["When is my appointment?", "Is roaming available in Spain?", "Do you sell phones?", "Where is the store?", "Hi there"]
+}

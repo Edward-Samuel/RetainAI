@@ -1,0 +1,4 @@
+sentence-transformers==4.1.0
+transformers==4.51.3
+torch==2.7.1
+numpy==2.2.6

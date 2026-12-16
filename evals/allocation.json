@@ -1,0 +1,26 @@
+{
+  "tenure_12_plus": {
+    "total": 21159,
+    "eligible": 2494,
+    "offered": 2145,
+    "rate_among_eligible": 0.8600641539695268
+  },
+  "bill_under_90": {
+    "total": 11433,
+    "eligible": 1349,
+    "offered": 1156,
+    "rate_among_eligible": 0.8569310600444774
+  },
+  "bill_90_plus": {
+    "total": 13567,
+    "eligible": 1353,
+    "offered": 1173,
+    "rate_among_eligible": 0.8669623059866962
+  },
+  "tenure_under_12": {
+    "total": 3841,
+    "eligible": 208,
+    "offered": 184,
+    "rate_among_eligible": 0.8846153846153846
+  }
+}
