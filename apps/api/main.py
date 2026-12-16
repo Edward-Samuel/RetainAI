@@ -96,7 +96,8 @@ def initialize():
         postgres.setup(DB)
     with database(True) as db:
         if isinstance(db, postgres.Session):
-            db.conn.execute(postgres.DDL)
+            # PostgreSQL only permits one command per prepared statement.
+            db.conn.execute(postgres.DDL, prepare=False)
         else:
             db.executescript("""
         CREATE TABLE IF NOT EXISTS customers(id TEXT PRIMARY KEY, data TEXT,owner TEXT);
