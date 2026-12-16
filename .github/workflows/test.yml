@@ -19,7 +19,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci_only_disposable
       - run: |
-          curl --retry 30 --retry-connrefused --retry-delay 2 -f http://127.0.0.1:8000/config
+          curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 5 -fsS http://127.0.0.1:8000/config
           python tests/browser.py
       - if: failure()
         run: docker compose logs retain
